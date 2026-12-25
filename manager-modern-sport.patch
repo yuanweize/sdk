@@ -1,7 +1,7 @@
 From 9c9a49d11cfa9169814935e98a8232ad11c80204 Mon Sep 17 00:00:00 2001
 From: Weize Yuan <iyuanweize@gmail.com>
 Date: Fri, 25 Dec 2026 09:53:25 +0100
-Subject: [PATCH] Expose opt-in Sport theme in Manager settings and bridge
+Subject: [PATCH 1/2] Expose opt-in Sport theme in Manager settings and bridge
 
 ---
  PROTOCOL.md                         | 4 ++--
@@ -339,6 +339,57 @@ index 6f30bf3..f91b66a 100644
          car = -1;
      }
      const int index = nbt_settings_find(&manager_settings, "theme");
+-- 
+2.55.0
+
+
+From 58ceb9ba7a20d97f4455be603e951c5073c082ea Mon Sep 17 00:00:00 2001
+From: Weize Yuan <iyuanweize@gmail.com>
+Date: Fri, 25 Dec 2026 10:07:07 +0100
+Subject: [PATCH 2/2] Validate Sport gradient and three-colour rendering
+
+---
+ tests/test_theme.cpp | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/tests/test_theme.cpp b/tests/test_theme.cpp
+index 74b3190..1b3708f 100644
+--- a/tests/test_theme.cpp
++++ b/tests/test_theme.cpp
+@@ -160,15 +160,32 @@ static void test_rendering(void) {
+         size_t accent = 0, cursor = 0;
+         v.theme = theme;
+         CHECK(renderer.render(v, NULL, frame).ok());
+-        CHECK(pixel(frame, 630, 238) == c.deep || c.look == nbt::ui::kLookBars); // below the list
++        const uint32_t bottom = pixel(frame, 630, 238); // below the list
++        if (theme == ThemeSport) {
++            // LVGL interpolates the last pixel of a gradient before the
++            // endpoint; allow only a very small per-channel difference.
++            for (unsigned shift = 0; shift < 24; shift += 8) {
++                const int got = (bottom >> shift) & 255, expected = (c.deep >> shift) & 255;
++                CHECK(got >= expected - 3 && got <= expected + 3);
++            }
++        } else {
++            CHECK(bottom == c.deep || c.look == nbt::ui::kLookBars);
++        }
++        size_t signature[3] = {0, 0, 0};
+         for (size_t y = 0; y < frame.height; ++y) {
+             for (size_t x = 0; x < frame.width; ++x) {
+                 const uint32_t p = pixel(frame, x, y);
+                 accent += p == c.accent;
++                signature[0] += p == 0x72c6ff;
++                signature[1] += p == 0x296bd0;
++                signature[2] += p == 0xd94e66;
+                 cursor += x > 100 && x < 600 && p != c.background && p != c.track &&
+                           p != c.accent && (p >> 16) < 0xa0; // the fill, not the white text
+             }
+         }
++        if (theme == ThemeSport) {
++            CHECK(signature[0] > 20 && signature[1] > 20 && signature[2] > 20);
++        }
+         CHECK(accent > 100); // the progress bar, and a theme's edge, rail or dot
+         CHECK(cursor > 2000);
+     }
 -- 
 2.55.0
 

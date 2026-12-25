@@ -16,3 +16,10 @@ SDK base: 6bf712aba4cfa9f89ef8bca97689252efa778aff; patch: 2e28211f98a9a75e34391
 Manager and mobile integration patches are review-only; their independent commits do not change the pinned SDK until its upstream revision exists.
 
 Actual Manager desktop simulator start screen (mock app fixture; no real-car data): [BMW](manager-bmw.png) / [Sport](manager-sport.png).
+
+## Revised Sport cockpit (v2)
+
+- [BMW vs current Sport](sport-theme-v2-before-after.png) and [Sport v1 vs v2](sport-v1-v2-grid.png). The original first-pass comparison is retained.
+- [Actual Manager simulator v2](manager-sport-v2.png): recognizable pictograms for apps without artwork, independently drawn and generated from source, with existing packaged app artwork preserved.
+- The new header signature uses light blue, deep blue and red; focus gradient, card spacing, restrained outlines and tab shape refined. No official marks.
+- Revalidated: 18 UI suites, UI perf within budgets, 1,152 unchanged legacy digests, 624 Sport renders (13 locales, 3 display sizes, 16 pages), armle-v7 and x86 SDK static target libraries, Manager three focused tests, mobile 61 suites / 641 tests and typecheck. Full SDK test still blocked by ARM64 host MAP_32BIT; no physical validation.

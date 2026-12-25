@@ -1,7 +1,7 @@
 From f1c03d07284c0ac214d307c9ca49cec0c1a8ad69 Mon Sep 17 00:00:00 2001
 From: Weize Yuan <iyuanweize@gmail.com>
 Date: Fri, 25 Dec 2026 09:53:25 +0100
-Subject: [PATCH] Support Sport theme in mobile preferences and protocol
+Subject: [PATCH 1/2] Support Sport theme in mobile preferences and protocol
 
 ---
  src/protocol/replies.ts    | 2 +-
@@ -108,6 +108,34 @@ index f6eac8e..3040e49 100644
    });
    it.each(['', 'THEME\tbmw', 'THEME\tauto\n', 'THEME\tBMW\n', 'THEME\tbmw\tmini\n', 'THEME\t\n', 'THEME\trolls\n',
      'THEME\tbmw\n\n'])('rejects malformed replies %#', text => expect(() => parseTheme(text)).toThrow());
+-- 
+2.55.0
+
+
+From 0a4bf6ed690f6c6263c7f790bd8ac9bce2645024 Mon Sep 17 00:00:00 2001
+From: Weize Yuan <iyuanweize@gmail.com>
+Date: Fri, 25 Dec 2026 10:07:07 +0100
+Subject: [PATCH 2/2] Align Sport phone palette with revised cockpit
+
+---
+ src/ui/palettes.ts | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/ui/palettes.ts b/src/ui/palettes.ts
+index f2a7696..4e55c7a 100644
+--- a/src/ui/palettes.ts
++++ b/src/ui/palettes.ts
+@@ -43,8 +43,8 @@ const themes: Record<CarTheme, { dark: Palette; light: Palette }> = {
+       muted: '#5d5d63', accent: '#b83a0a', fill: '#b83a0a', fillText: '#ffffff', glow: '#f85828', corner: 2, card: 3 },
+   },
+   sport: {
+-    dark: { isDark: true, ...status.dark, page: '#090f18', panel: '#14202e', line: '#2c3c4d', text: '#eef4ff',
+-      muted: '#a8b7c8', accent: '#80bbff', fill: '#274b75', fillText: '#ffffff', glow: '#80bbff', corner: 10, card: 12 },
++    dark: { isDark: true, ...status.dark, page: '#080c13', panel: '#131e2d', line: '#354354', text: '#f1f5fb',
++      muted: '#aab8c9', accent: '#80c4ff', fill: '#274b75', fillText: '#ffffff', glow: '#80c4ff', corner: 10, card: 12 },
+     light: { isDark: false, ...status.light, page: '#f0f4f9', panel: '#ffffff', line: '#d3deeb', text: '#101824',
+       muted: '#47576a', accent: '#22568a', fill: '#22568a', fillText: '#ffffff', glow: '#22568a', corner: 10, card: 12 },
+   },
 -- 
 2.55.0
 
