@@ -23,3 +23,9 @@ Actual Manager desktop simulator start screen (mock app fixture; no real-car dat
 - [Actual Manager simulator v2](manager-sport-v2.png): recognizable pictograms for apps without artwork, independently drawn and generated from source, with existing packaged app artwork preserved.
 - The new header signature uses light blue, deep blue and red; focus gradient, card spacing, restrained outlines and tab shape refined. No official marks.
 - Revalidated: 18 UI suites, UI perf within budgets, 1,152 unchanged legacy digests, 624 Sport renders (13 locales, 3 display sizes, 16 pages), armle-v7 and x86 SDK static target libraries, Manager three focused tests, mobile 61 suites / 641 tests and typecheck. Full SDK test still blocked by ARM64 host MAP_32BIT; no physical validation.
+
+## Final visual polish (v3)
+
+- [BMW vs current Sport](sport-theme-v3-before-after.png), [Sport v2 vs v3](sport-v2-v3.png), [actual Manager desktop simulator v3](manager-sport-v3.png).
+- Aligned tiles with the title and right-side controls; removed redundant inactive tile and segment outlines; softened list rules and reserved strong outlines for the focused dialog answer. Kept the original pictograms, three-colour signature, visible focus, running status and existing behaviour.
+- Revalidated 18 SDK UI suites, 1,152 unchanged legacy digests, 624 Sport renders (13 locales, 3 display sizes, 16 pages), UI performance, armle-v7 and x86 target libraries, Manager theme/UI/redraw tests. Mobile palette/protocol unchanged from v2; its previous 61 suites / 641 tests and typecheck remain applicable. Full SDK test still blocked by ARM64 host MAP_32BIT; no real-car or QNX runtime claim.
