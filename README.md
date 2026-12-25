@@ -14,3 +14,5 @@ SDK base: 6bf712aba4cfa9f89ef8bca97689252efa778aff; patch: 2e28211f98a9a75e34391
 - Mobile 61 suites / 641 tests passed; typecheck completed.
 
 Manager and mobile integration patches are review-only; their independent commits do not change the pinned SDK until its upstream revision exists.
+
+Actual Manager desktop simulator start screen (mock app fixture; no real-car data): [BMW](manager-bmw.png) / [Sport](manager-sport.png).
