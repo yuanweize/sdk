@@ -1,0 +1,344 @@
+From 9c9a49d11cfa9169814935e98a8232ad11c80204 Mon Sep 17 00:00:00 2001
+From: Weize Yuan <iyuanweize@gmail.com>
+Date: Fri, 25 Dec 2026 09:53:25 +0100
+Subject: [PATCH] Expose opt-in Sport theme in Manager settings and bridge
+
+---
+ PROTOCOL.md                         | 4 ++--
+ README.md                           | 2 +-
+ docs/app-bridge.md                  | 2 +-
+ include/nbt/manager_settings.h      | 2 +-
+ include/nbt/model/theme.hpp         | 8 ++++----
+ include/nbt/worker/phone_routes.hpp | 2 +-
+ src/gui/theme.cpp                   | 5 +++--
+ src/lifecycle/manager_settings.cpp  | 2 +-
+ src/model/theme.cpp                 | 6 +++---
+ tests/test_app_settings.py          | 7 +++++--
+ tests/test_manager_ui.py            | 8 +++++---
+ tests/test_theme.cpp                | 8 +++++++-
+ tests/test_ui.cpp                   | 4 +++-
+ tools/capture_ui.py                 | 2 +-
+ tools/simulator.cpp                 | 9 +++++----
+ 15 files changed, 43 insertions(+), 28 deletions(-)
+
+diff --git a/PROTOCOL.md b/PROTOCOL.md
+index 3b96f8a..c346c92 100644
+--- a/PROTOCOL.md
++++ b/PROTOCOL.md
+@@ -712,7 +712,7 @@ malformed), `START <app>` replies `ERR quarantined` and the Settings page offers
+ | `native_audio` | Native audio | `interrupt`, `media` | The head unit's audio connection applications' sound uses, one line in `manager/native-audio` (replaced through its `.next`); absent or invalid is `interrupt`. `interrupt` leaves applications on their own default, the browser's interrupting source 0xb8 (`eSRC_BROWSER`), which the car never turns below volume 25. `media` gives user launches `NBT_AUDIO_CONN=0x1d0` (`eSRC_BON_BROWSER_ENT`, the media player's online stream source, an entertainment source the car turns down to 0) and `NBT_AUDIO_A2I=input_stereo_0` (the io-amp input that source plays); the SDK's audio route builds that connection instead, and its audio output writes that input through A2I instead of the browser's libasound input (an application already running keeps its own until it starts again). The connection is kept out of the table iDrive reads while it is built (`docs/input-capture.md`, "The media connection"); the change applies to applications started after it, once nobody else plays (`docs/audio-mixer.md`). |
+ | `phone_open` | Open from phone | `off`, `on` | Whether a paired phone's wake request opens the manager (stopped car, no camera view; "Door and wake"); one line in `state/manager/phone-open`, absent is `on` (before 0.15.0 the plugin never opened it). |
+ | `release` | Hand back controller | `off`, `on` | `release=` in `manager/controller.conf` |
+-| `theme` | Theme | `auto`, `bmw`, `mini`, `supra` | The colours and shapes of the manager's screen, one line in `manager/theme` (mode 0600, replaced through `manager/theme.next`); absent or invalid is `auto`. `auto` follows the car's make, read from `[General]` in `/var/opt/conn/carplay/carplay.ini` (`OEMIconLabel`, then `OEMIcon`, then `Manufacturer`: Toyota is `supra`, MINI `mini`); a car without that file, or of another make, shows `bmw`. The GUI checks the file once a second, so a change shows at once. |
++| `theme` | Theme | `auto`, `bmw`, `mini`, `supra`, `sport` | The colours and shapes of the manager's screen, one line in `manager/theme` (mode 0600, replaced through `manager/theme.next`); absent or invalid is `auto`. `auto` follows the car's make, read from `[General]` in `/var/opt/conn/carplay/carplay.ini` (`OEMIconLabel`, then `OEMIcon`, then `Manufacturer`: Toyota is `supra`, MINI `mini`); a car without that file, or of another make, shows `bmw`. The GUI checks the file once a second, so a change shows at once. Sport is a manual choice only. |
+ 
+ `SETTINGS manager` lists `debug_log`, `invert`, `release`, `native_audio`, `theme`, `motion`, `hud`, `hud_layout`, `phone_open` and `connection`. `SET` also
+ takes `language`: `language` has more choices than a
+@@ -916,7 +916,7 @@ total request deadline of 10 minutes plus 1 ms per KiB of body. Each request own
+ | `POST /v1/keys/remove` | `key-id\n` | HTTP 202 `STATUS\twaiting\tConfirm on the car\n`; local No/Yes prompt; 404 for an unknown key | No |
+ | `POST /v1/companion` | `app\n` | `COMPANION\tready\n` then the application's page, or `COMPANION\toff\n` while its process does not run or has no page; 404 for an application not installed or without `companion` ([docs/companion-bridge.md](docs/companion-bridge.md)). `manager\n` (since 0.12.0; 400 before): NBT Manager's own page while App Manager is open, `COMPANION\toff\n` from the door: a sequence that changes with each self test and when one starts or ends, the toggle `selftest` (`1` while a self test runs, ten minutes at most) and the button `selftest-start` ([docs/self-test.md](docs/self-test.md)) | Yes |
+ | `POST /v1/companion/event` | `app\tid\tvalue\n` | `OK\n`; 409 while its process does not run, 400 for a malformed event, 404 as above. `manager\tselftest-start\t\n`: the open manager's screen starts the self test within a few seconds, as Settings › Self test › Start does, from its list, a settings page or a result; 409 with `ERR manager-closed\n` (the door) or `ERR busy\n` (an install, a transfer or a test under way). The screen drops the request after 5 s when it cannot start (an application shown): the page's toggle then stays off | Yes |
+-| `GET /v1/theme` | empty | `THEME\t<bmw\|mini\|supra>\n`: the theme the car's screen shows, the `theme` setting or with `auto` the car's make ("Manager settings"). A manager without the route answers 400 or 404: the phone app then shows its BMW theme | Yes |
++| `GET /v1/theme` | empty | `THEME\t<bmw\|mini\|supra\|sport>\n`: the theme the car's screen shows, the `theme` setting or with `auto` the car's make ("Manager settings"). A manager without the route answers 400 or 404: the phone app then shows its BMW theme. Older phone apps may ignore the new sport value and keep their known theme; connecting and listing apps still work | Yes |
+ | `GET /v1/selftest` | empty | The last self test's report as the car keeps it, under 4 KiB: `SELFTEST1\t<unix time>\t<manager version>\n`, then `<group>.<check>\t<p\|f\|s>\t<detail>\n` for every check; `SELFTEST1\tnone\n` before the first ([docs/self-test.md](docs/self-test.md)) | Yes |
+ 
+ The files routes refuse with `ERR <reason>\n` and an HTTP status that says
+diff --git a/README.md b/README.md
+index d7e512f..ea5c8ec 100644
+--- a/README.md
++++ b/README.md
+@@ -198,7 +198,7 @@ application take that long to show, the manager's wait on the screen
+ meanwhile. It installs nothing and opens no network session. `NBT_LANGUAGE=fr` (or `auto`, `en`, `de`, `it`,
+ `es`, `zh`, `ja`, `cs`, `pl`, `pt`, `ru`, `ko`, `zh-TW`) sets the language and `NBT_SIM_CAR_LANGUAGE=13` iDrive's;
+ `python3 tools/capture_ui.py --languages --out <dir>` renders the main screens
+-in every language. `NBT_THEME=mini` (or `auto`, `bmw`, `supra`) sets the theme
++in every language. `NBT_THEME=mini` (or `auto`, `bmw`, `supra`, `sport`) sets the theme
+ and `NBT_SIM_CAR_MAKE=supra` the car's make.
+ 
+ **Texts and fonts.** The GUI's texts are `src/gui/text/<code>.txt`, English
+diff --git a/docs/app-bridge.md b/docs/app-bridge.md
+index 1f039a7..9ddc988 100644
+--- a/docs/app-bridge.md
++++ b/docs/app-bridge.md
+@@ -138,7 +138,7 @@ how the manager provides each part.
+ | Background service | manager -> app | `service` (1.9): the executable started again as `NBT_ROLE=service`, without screen or input, running on after the application (10) |
+ | Audio mixer | manager -> app | `NBT_AUDIO_MIXER=127.0.0.1:42863`: the mixer every application's and service's sound plays through at once; the SDK's audio output uses it by itself ([audio-mixer.md](audio-mixer.md)) |
+ | Audio connection | manager -> app | `NBT_AUDIO_CONN=0x1d0` and `NBT_AUDIO_A2I=input_stereo_0` for a user launch while the manager's `native_audio` setting is `media` (PROTOCOL.md, "Manager settings"); no capability: an application that plays sound builds that connection instead of its default and plays into that io-amp input (the SDK's audio route and audio output do). With them, `NBT_AUDIO_ROUTE_NOTE=/dev/shmem/nbt-audio-route`: whoever builds the connection first writes `NBTROUTE1 <pid> <connection, hex>` there (mode 0600) and removes it after the release, so that iDrive is not shown the connection ([input-capture.md](input-capture.md)); and `NBT_AUDIO_TABLE=/dev/shmem/nbt-audio-table`, ConnectionMaster's table as it is, from which the builder learns which source its connection took the place of, to build that one again when it releases its own ([audio-mixer.md](audio-mixer.md)) |
+-| Look | manager -> app | `NBT_THEME=bmw`, `mini` or `supra` for a user launch with `show` (since 0.11.0): the look of the manager's own screen, from its Theme setting or the car's make; no capability, and absent on an older manager |
++| Look | manager -> app | `NBT_THEME=bmw`, `mini`, `supra` or `sport` for a user launch with `show` (since 0.11.0): the look of the manager's own screen, from its Theme setting or the car's make; no capability, and absent on an older manager |
+ | Motion | manager -> app | `NBT_MOTION=off` with `NBT_THEME`, while the manager's Animations setting is off (since 0.43.0): the application's screens stay still too (the SDK's UI kit does); absent otherwise, and on an older manager; no capability |
+ | Language | manager -> app | `NBT_LANGUAGE=en`, `fr`, `de`, `it`, `es`, `zh` or `ja` for every launch (since 0.21.0; `cs`, `pl`, `pt`, `ru`, `ko` and `zh-TW` since 0.56.0), including services and health checks; the manager's chosen language, or iDrive's when Automatic, with English for an unsupported or unavailable language; no capability |
+ 
+diff --git a/include/nbt/manager_settings.h b/include/nbt/manager_settings.h
+index 1231fab..84ef913 100644
+--- a/include/nbt/manager_settings.h
++++ b/include/nbt/manager_settings.h
+@@ -42,7 +42,7 @@
+  *                 plays (the SDK writes it through A2I). Both connections are
+  *                 in the car's `audioconn -l`.
+  *
+- *   theme  auto|bmw|mini|supra  the colours of the manager's screen, in
++ *   theme  auto|bmw|mini|supra|sport  the colours of the manager's screen, in
+  *          manager/theme ("mini\n"; absent or anything else is auto, the
+  *          car's make: nbt/model/theme.hpp). */
+ 
+diff --git a/include/nbt/model/theme.hpp b/include/nbt/model/theme.hpp
+index cf51ce4..24d69d3 100644
+--- a/include/nbt/model/theme.hpp
++++ b/include/nbt/model/theme.hpp
+@@ -18,8 +18,8 @@
+ namespace nbt {
+ namespace model {
+ 
+-enum Theme { ThemeBmw, ThemeMini, ThemeSupra };
+-static const unsigned kThemeCount = 3;
++enum Theme { ThemeBmw, ThemeMini, ThemeSupra, ThemeSport };
++static const unsigned kThemeCount = 4;
+ /* The setting's value for "follow the car's make"; the others are a Theme. */
+ static const int kThemeAuto = -1;
+ /* At most this many bytes in manager/theme, newline included. */
+@@ -29,9 +29,9 @@ static const size_t kCarMakeFileMax = 2048;
+ /* Where the head unit keeps it (written by its connectivity process). */
+ static const char kCarMakePath[] = "/var/opt/conn/carplay/carplay.ini";
+ 
+-/* "bmw", "mini", "supra"; NULL for a value out of range. */
++/* "bmw", "mini", "supra", "sport"; NULL for a value out of range. */
+ const char *themeCode(int theme);
+-/* "BMW", "MINI", "Supra": names, the same in every language. */
++/* "BMW", "MINI", "Supra", "Sport": names, the same in every language. */
+ const char *themeName(int theme);
+ /* "auto" or a code to kThemeAuto or a Theme; false for anything else. */
+ bool themeSettingParse(const char *text, int &choice);
+diff --git a/include/nbt/worker/phone_routes.hpp b/include/nbt/worker/phone_routes.hpp
+index 3e9a431..87f07d4 100644
+--- a/include/nbt/worker/phone_routes.hpp
++++ b/include/nbt/worker/phone_routes.hpp
+@@ -19,7 +19,7 @@ int phoneManager(Worker &worker, core::Span<char> output);
+  * other than NBT Evo (none: qnx6.5-armv7le), "\n". 200, or 500 when it does not fit. */
+ int phoneManagerLine(const char *version, uint64_t sequence, const char *formats,
+                      core::Span<char> output);
+-/* /v1/theme: "THEME\t<bmw|mini|supra>\n", the theme the car's screen shows:
++/* /v1/theme: "THEME\t<bmw|mini|supra|sport>\n", the theme the car's screen shows:
+  * the Theme setting, or with Automatic the car's make (nbt/model/theme.hpp). */
+ int phoneTheme(Worker &worker, core::Span<char> output);
+ /* /v1/keys: the developer keys the car trusts, "KEYS\t<count>\n" then
+diff --git a/src/gui/theme.cpp b/src/gui/theme.cpp
+index 10b7f4f..3366e66 100644
+--- a/src/gui/theme.cpp
++++ b/src/gui/theme.cpp
+@@ -18,7 +18,8 @@ int currentCar = -1;
+ 
+ static_assert(model::kThemeCount == ui::kThemes &&
+                   static_cast<int>(model::ThemeMini) == ui::kThemeMini &&
+-                  static_cast<int>(model::ThemeSupra) == ui::kThemeSupra,
++                  static_cast<int>(model::ThemeSupra) == ui::kThemeSupra &&
++                  static_cast<int>(model::ThemeSport) == ui::kThemeSport,
+               "model::Theme follows nbt::ui::Theme");
+ 
+ const Palette &palette(int theme) {
+@@ -34,7 +35,7 @@ model::Theme currentTheme() {
+ }
+ 
+ void setCurrentCarTheme(int theme) {
+-    currentCar = model::themeCode(theme) ? theme : -1;
++    currentCar = theme >= 0 && theme < model::ThemeSport ? theme : -1;
+ }
+ 
+ int currentCarTheme() {
+diff --git a/src/lifecycle/manager_settings.cpp b/src/lifecycle/manager_settings.cpp
+index c775188..a99e20c 100644
+--- a/src/lifecycle/manager_settings.cpp
++++ b/src/lifecycle/manager_settings.cpp
+@@ -23,7 +23,7 @@ const char *const kDeclarations[] = {
+     "invert|Invert knob|off|off,on",
+     "release|Hand back controller|off|off,on",
+     "native_audio|Native audio|interrupt|interrupt,media",
+-    "theme|Theme|auto|auto,bmw,mini,supra",
++    "theme|Theme|auto|auto,bmw,mini,supra,sport",
+     "motion|Animations|on|off,on",
+     "hud|HUD / KOMBI|off|off,6wa,6wb,6wb-nbt,j29,g30",
+     "hud_layout|6WA|f20|f20,f15,f30",
+diff --git a/src/model/theme.cpp b/src/model/theme.cpp
+index 8c6ca30..155946c 100644
+--- a/src/model/theme.cpp
++++ b/src/model/theme.cpp
+@@ -12,8 +12,8 @@ namespace nbt {
+ namespace model {
+ namespace {
+ 
+-const char *const kCodes[kThemeCount] = {"bmw", "mini", "supra"};
+-const char *const kNames[kThemeCount] = {"BMW", "MINI", "Supra"};
++const char *const kCodes[kThemeCount] = {"bmw", "mini", "supra", "sport"};
++const char *const kNames[kThemeCount] = {"BMW", "MINI", "Supra", "Sport"};
+ 
+ char lower(char c) {
+     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+@@ -147,7 +147,7 @@ Theme themeEffective(int choice, int car) {
+     if (themeCode(choice)) {
+         return static_cast<Theme>(choice);
+     }
+-    return themeCode(car) ? static_cast<Theme>(car) : ThemeBmw;
++    return car >= 0 && car < ThemeSport ? static_cast<Theme>(car) : ThemeBmw;
+ }
+ 
+ int themeSettingLoad(nbt_fs *fs, int &choice) {
+diff --git a/tests/test_app_settings.py b/tests/test_app_settings.py
+index f358dbc..c3f5945 100644
+--- a/tests/test_app_settings.py
++++ b/tests/test_app_settings.py
+@@ -295,7 +295,7 @@ class AppSettingsTests(unittest.TestCase):
+                          "SETTINGS\t10\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
+                          "\trelease|Hand back controller|off|off,on"
+                          "\tnative_audio|Native audio|interrupt|interrupt,media"
+-                         "\ttheme|Theme|auto|auto,bmw,mini,supra"
++                         "\ttheme|Theme|auto|auto,bmw,mini,supra,sport"
+                          "\tmotion|Animations|on|off,on"
+                          "\thud|HUD / KOMBI|off|off,6wa,6wb,6wb-nbt,j29,g30"
+                          "\thud_layout|6WA|f20|f20,f15,f30"
+@@ -322,7 +322,10 @@ class AppSettingsTests(unittest.TestCase):
+         self.assertEqual(command("SET manager theme supra"), "OK")
+         self.assertEqual((manager / "theme").read_text(), "supra\n")
+         self.assertEqual((manager / "theme").stat().st_mode & 0o777, 0o600)
+-        self.assertIn("\ttheme|Theme|supra|auto,bmw,mini,supra", command("SETTINGS manager"))
++        self.assertIn("\ttheme|Theme|supra|auto,bmw,mini,supra,sport", command("SETTINGS manager"))
++        self.assertEqual(command("SET manager theme sport"), "OK")
++        self.assertEqual((manager / "theme").read_text(), "sport\n")
++        self.assertIn("\ttheme|Theme|sport|auto,bmw,mini,supra,sport", command("SETTINGS manager"))
+         self.assertEqual(command("SET manager theme toyota"), "ERR settings")
+         (manager / "theme").write_text("red\n")
+         self.assertIn("\ttheme|Theme|auto|", command("SETTINGS manager"))
+diff --git a/tests/test_manager_ui.py b/tests/test_manager_ui.py
+index 343f718..63115ff 100644
+--- a/tests/test_manager_ui.py
++++ b/tests/test_manager_ui.py
+@@ -352,6 +352,8 @@ class ManagerUiTests(unittest.TestCase):
+         # A theme chosen on the car wins over the make; Automatic gives it back.
+         self.private(self.root / "manager/theme", b"bmw\n")
+         self.assertEqual(theme(), (200, b"THEME\tbmw\n"))
++        self.private(self.root / "manager/theme", b"sport\n")
++        self.assertEqual(theme(), (200, b"THEME\tsport\n"))
+         self.private(self.root / "manager/theme", b"auto\n")
+         self.assertEqual(theme(), (200, b"THEME\tsupra\n"))
+         # The phone reads it; the manager's settings are changed on the car only.
+@@ -365,11 +367,11 @@ class ManagerUiTests(unittest.TestCase):
+         self.assertEqual((view.title, view.items), ("Display", ["Theme", "Animations", "HUD / KOMBI", "6WA", "Language"]))
+         view = self.send("select")
+         self.assertEqual((view.screen, view.title), (CHOICE, "Theme"), view.text())
+-        self.assertEqual(view.items, ["Automatic", "BMW", "MINI", "Supra"])
+-        view = self.send("down", "down", "select")
++        self.assertEqual(view.items, ["Automatic", "BMW", "MINI", "Supra", "Sport"])
++        view = self.send("down", "down", "down", "down", "select")
+         self.assertEqual(view.screen, SETTINGS, view.text())
+         self.assertEqual(view.items[0], "Theme")
+-        self.assertEqual((self.root / "manager/theme").read_text(), "mini\n")
++        self.assertEqual((self.root / "manager/theme").read_text(), "sport\n")
+         view = self.send("down", "select")  # Animations
+         self.assertEqual((view.title, view.items), ("Animations", ["off", "on"]))
+         view = self.send("up", "select")
+diff --git a/tests/test_theme.cpp b/tests/test_theme.cpp
+index b741ec5..74b3190 100644
+--- a/tests/test_theme.cpp
++++ b/tests/test_theme.cpp
+@@ -37,7 +37,7 @@ static void put(const char *path, const char *text) {
+ static void test_model(void) {
+     int choice = 7;
+     CHECK(!strcmp(themeCode(ThemeBmw), "bmw") && !strcmp(themeCode(ThemeSupra), "supra") &&
+-          !themeCode(3) && !themeCode(kThemeAuto) && !strcmp(themeName(ThemeMini), "MINI"));
++          !strcmp(themeCode(ThemeSport), "sport") && !themeCode(4) && !themeCode(kThemeAuto) && !strcmp(themeName(ThemeMini), "MINI"));
+     CHECK(themeSettingParse("auto", choice) && choice == kThemeAuto);
+     CHECK(themeSettingParse("mini", choice) && choice == ThemeMini);
+     CHECK(!themeSettingParse("MINI", choice) && !themeSettingParse("", choice) &&
+@@ -47,6 +47,10 @@ static void test_model(void) {
+     /* A choice wins; Automatic is the car's make, BMW when it is unknown. */
+     CHECK(themeEffective(ThemeMini, ThemeSupra) == ThemeMini);
+     CHECK(themeEffective(kThemeAuto, ThemeSupra) == ThemeSupra);
++    CHECK(themeSettingParse("sport", choice) && choice == ThemeSport);
++    CHECK(!strcmp(themeName(ThemeSport), "Sport"));
++    CHECK(themeEffective(ThemeSport, ThemeMini) == ThemeSport);
++    CHECK(themeEffective(kThemeAuto, ThemeSport) == ThemeBmw);
+     CHECK(themeEffective(kThemeAuto, -1) == ThemeBmw && themeEffective(5, 9) == ThemeBmw);
+ }
+ 
+@@ -91,6 +95,8 @@ static void test_files(void) {
+     snprintf(path, sizeof(path), "%s/manager/theme", root);
+     put(path, "supra\n");
+     CHECK(!themeSettingLoad(&fs, choice) && choice == ThemeSupra);
++    put(path, "sport\n");
++    CHECK(!themeSettingLoad(&fs, choice) && choice == ThemeSport);
+     const char *const bad[] = {"supra", "supra\n\n", "red\n", "\n", "minimini\n"};
+     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+         put(path, bad[i]);
+diff --git a/tests/test_ui.cpp b/tests/test_ui.cpp
+index b9ab07e..9adcfbe 100644
+--- a/tests/test_ui.cpp
++++ b/tests/test_ui.cpp
+@@ -3345,7 +3345,7 @@ static void test_polish_behaviors(void) {
+     press(&themeUi, nbt::gui::KeyDown, 1);
+     press(&themeUi, nbt::gui::KeySelect, 1);
+     exchange(&themeUi, "SETTINGS manager live",
+-             "SETTINGS\t1\trestart\ttheme|Theme|auto|auto,bmw,mini,supra");
++             "SETTINGS\t1\trestart\ttheme|Theme|auto|auto,bmw,mini,supra,sport");
+     themeUi.focus = nbt::gui::SectionDisplay;
+     press(&themeUi, nbt::gui::KeySelect, 1);
+     press(&themeUi, nbt::gui::KeySelect, 1); // Choice: Theme
+@@ -3356,6 +3356,8 @@ static void test_polish_behaviors(void) {
+     CHECK(view(&themeUi).theme == nbt::model::ThemeMini);
+     press(&themeUi, nbt::gui::KeyDown, 1);
+     CHECK(view(&themeUi).theme == nbt::model::ThemeSupra);
++    press(&themeUi, nbt::gui::KeyDown, 1);
++    CHECK(view(&themeUi).theme == nbt::model::ThemeSport);
+     nbt::gui::setCurrentCarTheme(-1);
+     nbt::gui::setCurrentTheme(nbt::model::ThemeBmw);
+ 
+diff --git a/tools/capture_ui.py b/tools/capture_ui.py
+index 3b093b4..6cacbf9 100644
+--- a/tools/capture_ui.py
++++ b/tools/capture_ui.py
+@@ -182,7 +182,7 @@ def record_install(path, **environment):
+ def capture_site(out, version=None):
+     """The website's captures, named in the module's description."""
+     version = version or release()
+-    for theme in ("bmw", "mini", "supra"):
++    for theme in ("bmw", "mini", "supra", "sport"):
+         s = Session(NBT_SIM_APPS=CATALOG, NBT_SIM_VERSION=version, NBT_THEME=theme)
+         try:
+             s.key("Down"); s.key("Down", after=0.6)                    # Doom: the theme's focus
+diff --git a/tools/simulator.cpp b/tools/simulator.cpp
+index 6f30bf3..f91b66a 100644
+--- a/tools/simulator.cpp
++++ b/tools/simulator.cpp
+@@ -15,7 +15,7 @@
+  * default auto); NBT_SIM_CAR_LANGUAGE is iDrive's vehicle.language number
+  * (nbt/model/language.hpp; 1 German, 6 French, 11 Chinese, 13 Japanese...),
+  * unset as when the plugin reported none. Settings > Language changes it.
+- * Themes: NBT_THEME is the Theme setting (auto|bmw|mini|supra, default auto);
++ * Themes: NBT_THEME is the Theme setting (auto|bmw|mini|supra|sport, default auto);
+  * NBT_SIM_CAR_MAKE is the car's make (bmw|mini|supra), unset as on a car that
+  * reports none. Settings > Theme changes it.
+  * Applications: NBT_SIM_APPS lists the installed ones instead of media-player
+@@ -104,7 +104,7 @@ static const char *const manager_declared[] = {
+     "invert|Invert knob|off|off,on",
+     "release|Hand back controller|off|off,on",
+     "native_audio|Native audio|interrupt|interrupt,media",
+-    "theme|Theme|auto|auto,bmw,mini,supra",
++    "theme|Theme|auto|auto,bmw,mini,supra,sport",
+     "motion|Animations|on|on,off"};
+ static nbt_settings manager_settings;
+ static bool pairing = false, phonePending = false;
+@@ -196,10 +196,11 @@ static void sim_theme(const char *value) {
+     const char *setting = value ? value : getenv("NBT_THEME");
+     int choice = nbt::model::kThemeAuto, car = -1;
+     if (setting && !nbt::model::themeSettingParse(setting, choice)) {
+-        fprintf(stderr, "NBT_THEME is one of auto, bmw, mini, supra\n");
++        fprintf(stderr, "NBT_THEME is one of auto, bmw, mini, supra, sport\n");
+     }
+     if (getenv("NBT_SIM_CAR_MAKE") &&
+-        !nbt::model::themeSettingParse(getenv("NBT_SIM_CAR_MAKE"), car)) {
++        (!nbt::model::themeSettingParse(getenv("NBT_SIM_CAR_MAKE"), car) ||
++         car == nbt::model::ThemeSport)) {
+         car = -1;
+     }
+     const int index = nbt_settings_find(&manager_settings, "theme");
+-- 
+2.55.0
+

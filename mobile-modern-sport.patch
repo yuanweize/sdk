@@ -1,0 +1,113 @@
+From f1c03d07284c0ac214d307c9ca49cec0c1a8ad69 Mon Sep 17 00:00:00 2001
+From: Weize Yuan <iyuanweize@gmail.com>
+Date: Fri, 25 Dec 2026 09:53:25 +0100
+Subject: [PATCH] Support Sport theme in mobile preferences and protocol
+
+---
+ src/protocol/replies.ts    | 2 +-
+ src/screens/MoreScreen.tsx | 4 ++--
+ src/ui/palettes.ts         | 9 +++++++--
+ tests/i18n.test.ts         | 4 ++--
+ tests/palettes.test.ts     | 2 +-
+ tests/parsers.test.ts      | 1 +
+ 6 files changed, 14 insertions(+), 8 deletions(-)
+
+diff --git a/src/protocol/replies.ts b/src/protocol/replies.ts
+index 6f1f3e5..4fca836 100644
+--- a/src/protocol/replies.ts
++++ b/src/protocol/replies.ts
+@@ -150,7 +150,7 @@ export const managerReading = (format: string | undefined): string | undefined =
+ 
+ /** The theme the car's screen shows: its make, or the one chosen in its Settings
+  * (PROTOCOL.md, "Manager settings"). */
+-export const CAR_THEMES = ['bmw', 'mini', 'supra'] as const;
++export const CAR_THEMES = ['bmw', 'mini', 'supra', 'sport'] as const;
+ export type CarTheme = (typeof CAR_THEMES)[number];
+ export const isCarTheme = (value: unknown): value is CarTheme => CAR_THEMES.includes(value as CarTheme);
+ 
+diff --git a/src/screens/MoreScreen.tsx b/src/screens/MoreScreen.tsx
+index 160d604..3f4fd31 100644
+--- a/src/screens/MoreScreen.tsx
++++ b/src/screens/MoreScreen.tsx
+@@ -18,8 +18,8 @@ import { BetaOptIn } from './BetaOptIn';
+ import { installerAvailable } from '../../modules/car-install';
+ 
+ const APPEARANCE_KEYS: Record<Appearance, Key> = { auto: 'appearance.auto', light: 'appearance.light', dark: 'appearance.dark' };
+-/** The makes keep their names in every language. */
+-const THEME_NAMES: Record<Exclude<ThemeChoice, 'car'>, string> = { bmw: 'BMW', mini: 'MINI', supra: 'Supra' };
++/** The theme names are the same in every language. */
++const THEME_NAMES: Record<Exclude<ThemeChoice, 'car'>, string> = { bmw: 'BMW', mini: 'MINI', supra: 'Supra', sport: 'Sport' };
+ 
+ export function MoreScreen({ state }: { state: AppState }) {
+   const { appearance, theme, betas, diagnostics, crashReports, autoConnect } = usePreferences();
+diff --git a/src/ui/palettes.ts b/src/ui/palettes.ts
+index 19f860a..f2a7696 100644
+--- a/src/ui/palettes.ts
++++ b/src/ui/palettes.ts
+@@ -1,7 +1,6 @@
+ // SPDX-License-Identifier: MPL-2.0
+ /**
+- * The colors and shapes of each theme: nbtfoundry.github.io's, light and dark, one theme per
+- * make of car. No React Native here: tests use it.
++ * The colors and shapes of each theme: nbtfoundry.github.io's, light and dark, a theme per make of car plus an optional Sport theme. No React Native here: tests use it.
+  */
+ import type { CarTheme } from '../protocol/replies';
+ 
+@@ -43,6 +42,12 @@ const themes: Record<CarTheme, { dark: Palette; light: Palette }> = {
+     light: { isDark: false, ...status.light, page: '#f4f4f5', panel: '#ffffff', line: '#dbdbde', text: '#131314',
+       muted: '#5d5d63', accent: '#b83a0a', fill: '#b83a0a', fillText: '#ffffff', glow: '#f85828', corner: 2, card: 3 },
+   },
++  sport: {
++    dark: { isDark: true, ...status.dark, page: '#090f18', panel: '#14202e', line: '#2c3c4d', text: '#eef4ff',
++      muted: '#a8b7c8', accent: '#80bbff', fill: '#274b75', fillText: '#ffffff', glow: '#80bbff', corner: 10, card: 12 },
++    light: { isDark: false, ...status.light, page: '#f0f4f9', panel: '#ffffff', line: '#d3deeb', text: '#101824',
++      muted: '#47576a', accent: '#22568a', fill: '#22568a', fillText: '#ffffff', glow: '#22568a', corner: 10, card: 12 },
++  },
+ };
+ 
+ export const paletteOf = (theme: CarTheme, dark: boolean): Palette => themes[theme][dark ? 'dark' : 'light'];
+diff --git a/tests/i18n.test.ts b/tests/i18n.test.ts
+index 9ac190d..9072133 100644
+--- a/tests/i18n.test.ts
++++ b/tests/i18n.test.ts
+@@ -197,10 +197,10 @@ describe('languages', () => {
+ 
+   it('keeps the appearance, the theme and the start-up choices; a default is not written', async () => {
+     await chooseAppearance('dark');
+-    await chooseTheme('supra');
++    await chooseTheme('sport');
+     await chooseAutoConnect(true);
+     expect(JSON.parse(files.get('doc/preferences.json')!)).toEqual(
+-      { language: 'auto', betas: false, appearance: 'dark', theme: 'supra', autoConnect: true });
++      { language: 'auto', betas: false, appearance: 'dark', theme: 'sport', autoConnect: true });
+     await chooseAppearance('auto');
+     await chooseTheme('car');
+     await chooseAutoConnect(false);
+diff --git a/tests/palettes.test.ts b/tests/palettes.test.ts
+index b54f89b..e341e8b 100644
+--- a/tests/palettes.test.ts
++++ b/tests/palettes.test.ts
+@@ -35,7 +35,7 @@ describe('palettes', () => {
+     expect(p.card).toBeGreaterThanOrEqual(0);
+   });
+ 
+-  it('has a theme per make, each with its own accent', () => {
++  it('has a distinct accent for each theme, including Sport', () => {
+     for (const dark of [true, false]) {
+       expect(new Set(CAR_THEMES.map(theme => paletteOf(theme, dark).accent)).size).toBe(CAR_THEMES.length);
+     }
+diff --git a/tests/parsers.test.ts b/tests/parsers.test.ts
+index f6eac8e..3040e49 100644
+--- a/tests/parsers.test.ts
++++ b/tests/parsers.test.ts
+@@ -280,6 +280,7 @@ describe('parseTheme', () => {
+     expect(parseTheme('THEME\tbmw\n')).toBe('bmw');
+     expect(parseTheme('THEME\tmini\n')).toBe('mini');
+     expect(parseTheme('THEME\tsupra\n')).toBe('supra');
++    expect(parseTheme('THEME\tsport\n')).toBe('sport');
+   });
+   it.each(['', 'THEME\tbmw', 'THEME\tauto\n', 'THEME\tBMW\n', 'THEME\tbmw\tmini\n', 'THEME\t\n', 'THEME\trolls\n',
+     'THEME\tbmw\n\n'])('rejects malformed replies %#', text => expect(() => parseTheme(text)).toThrow());
+-- 
+2.55.0
+
